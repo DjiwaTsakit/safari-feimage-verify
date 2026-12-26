@@ -1,0 +1,25 @@
+name: safari-feimage-verify
+on: [push, workflow_dispatch]
+jobs:
+  verify:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Safari version
+        run: |
+          sw_vers
+          defaults read /Applications/Safari.app/Contents/Info.plist CFBundleShortVersionString || true
+      - name: Start PoC servers (attacker :8911, victim :8912)
+        run: |
+          nohup python3 serve.py > serve.log 2>&1 &
+          sleep 2
+          curl -s -o /dev/null -w "attacker %{http_code}\n" http://127.0.0.1:8911/attacker.html
+          curl -s -o /dev/null -w "victim %{http_code}\n" http://127.0.0.1:8912/secret.png
+      - name: Enable safaridriver remote automation
+        run: |
+          sudo safaridriver --enable
+          nohup safaridriver -p 4444 > safaridriver.log 2>&1 &
+          sleep 3
+          curl -s http://127.0.0.1:4444/status || true
+      - name: Drive Safari
+        run: python3 drive.py

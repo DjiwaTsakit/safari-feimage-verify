@@ -1,6 +1,6 @@
 <!doctype html>
 <meta charset="utf-8">
-<title>canvas readback probe v3</title>
+<title>feImage canvas scan v4</title>
 <svg width="100" height="100">
   <defs>
     <filter id="f-cross" filterUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">
@@ -9,49 +9,41 @@
     <filter id="f-same" filterUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">
       <feImage href="#g-same"/>
     </filter>
+    <filter id="fext-same" filterUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">
+      <feImage href="http://127.0.0.1:8911/blue.png" width="100" height="100"/>
+    </filter>
+    <filter id="fflood" filterUnits="userSpaceOnUse" x="0" y="0" width="100" height="100">
+      <feFlood flood-color="rgb(0,255,0)" x="0" y="0" width="100" height="100"/>
+    </filter>
   </defs>
   <g id="g-cross"><image href="http://127.0.0.1:8912/secret.png" width="100" height="100"/></g>
   <g id="g-same"><image href="http://127.0.0.1:8911/blue.png" width="100" height="100"/></g>
 </svg>
-<canvas id="markup" width="100" height="100"></canvas>
 <pre id="out">RUNNING</pre>
 <script>
 const out = [];
-function readback(label, c, ctx) {
-  try {
-    const px = ctx.getImageData(50, 50, 1, 1).data;
-    out.push(label + ' getImageData: READABLE pixel=' + [...px].join(','));
-  } catch (e) { out.push(label + ' getImageData: BLOCKED ' + e.name); }
-  try {
-    const url = c.toDataURL();
-    out.push(label + ' toDataURL: OK len=' + url.length);
-  } catch (e) { out.push(label + ' toDataURL: BLOCKED ' + e.name); }
-}
-function trial(label, filter, attrs) {
+function trial(label, filter) {
   const c = document.createElement('canvas'); c.width = c.height = 100;
   document.body.appendChild(c);
-  const ctx = c.getContext('2d', attrs);
+  const ctx = c.getContext('2d', {willReadFrequently: true});
   ctx.filter = filter;
   ctx.fillRect(0, 0, 100, 100);
   ctx.filter = 'none';
-  readback(label, c, ctx);
-}
-window.addEventListener('load', () => setTimeout(async () => {
-  const mc = document.getElementById('markup');
-  const mctx = mc.getContext('2d', {willReadFrequently: true});
-  mctx.fillStyle = 'rgb(0,255,0)'; mctx.fillRect(0, 0, 100, 100);
-  readback('markup-green willReadFrequently', mc, mctx);
-  trial('plain-black', 'none');
-  trial('plain-black willReadFrequently', 'none', {willReadFrequently: true});
-  trial('feImage element-ref SAME (blue)', 'url(#f-same)', {willReadFrequently: true});
-  trial('feImage element-ref CROSS (red)', 'url(#f-cross)', {willReadFrequently: true});
   try {
-    const oc = new OffscreenCanvas(100, 100);
-    const octx = oc.getContext('2d');
-    octx.fillStyle = 'rgb(0,255,0)'; octx.fillRect(0, 0, 100, 100);
-    const px = octx.getImageData(50, 50, 1, 1).data;
-    out.push('offscreen-green getImageData: READABLE pixel=' + [...px].join(','));
-  } catch (e) { out.push('offscreen-green getImageData: BLOCKED ' + e.name); }
+    const data = ctx.getImageData(0, 0, 100, 100).data;
+    const counts = {};
+    for (let i = 0; i < data.length; i += 4) {
+      const key = data[i] + ',' + data[i+1] + ',' + data[i+2] + ',' + data[i+3];
+      counts[key] = (counts[key] || 0) + 1;
+    }
+    out.push(label + ': READABLE colors=' + JSON.stringify(counts));
+  } catch (e) { out.push(label + ': BLOCKED ' + e.name); }
+}
+window.addEventListener('load', () => setTimeout(() => {
+  trial('feFlood (green)', 'url(#fflood)');
+  trial('feImage external SAME (blue)', 'url(#fext-same)');
+  trial('feImage element-ref SAME (blue)', 'url(#f-same)');
+  trial('feImage element-ref CROSS (red)', 'url(#f-cross)');
   document.getElementById('out').textContent = out.join('\n') + '\nCONTROL done';
-}, 1500));
+}, 2000));
 </script>
